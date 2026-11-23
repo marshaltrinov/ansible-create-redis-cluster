@@ -22,7 +22,7 @@
     msg: "Redis version: {{ redis_version.stdout }}"
 
 - name: Check listening ports
-  ansible.builtin.command: ss -ltnp | grep redis
+  ansible.builtin.shell: ss -ltnp | grep redis
   register: redis_ports
   changed_when: false
 
