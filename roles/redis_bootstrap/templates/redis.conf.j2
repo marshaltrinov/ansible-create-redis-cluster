@@ -16,6 +16,9 @@ cluster-node-timeout {{ redis_cluster_node_timeout }}
 cluster-require-full-coverage yes
 cluster-bus-port-protected-mode no
 
+# --- Systemd ---
+supervised systemd
+
 # --- Persistence ---
 appendonly {{ redis_appendonly }}
 appendfilename "appendonly.aof"
