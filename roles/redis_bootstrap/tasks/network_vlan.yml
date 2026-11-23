@@ -71,7 +71,7 @@
     state: up
 
 - name: Verify VLAN interfaces are up
-  ansible.builtin.command: ip -br addr | grep -E "(vlan|{{ physical_interface }}\\.)"
+  ansible.builtin.shell: ip -br addr | grep -E "(vlan|{{ physical_interface }}\\.)"
   register: vlan_verify
   changed_when: false
 
