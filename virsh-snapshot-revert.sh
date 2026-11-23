@@ -9,6 +9,7 @@ set -Eeuo pipefail
 
 # Configuration
 VM_PREFIX="centos-stream10-vm"
+SNAPSHOT_PREFIX="vm"           # Snapshot naming: vm1-updated23-11-26, vm2-updated23-11-26, etc.
 SNAPSHOT_SUFFIX="updated23-11-26"
 VM_COUNT=4
 
@@ -37,21 +38,21 @@ done
 log "Verifying snapshots exist..."
 for i in $(seq 1 $VM_COUNT); do
     VM_NAME="${VM_PREFIX}${i}"
-    SNAPSHOT_NAME="${VM_NAME}-${SNAPSHOT_SUFFIX}"
+    SNAPSHOT_NAME="vm${i}-${SNAPSHOT_SUFFIX}"
     virsh snapshot-info "$VM_NAME" "$SNAPSHOT_NAME" &>/dev/null || die "Snapshot $SNAPSHOT_NAME not found for $VM_NAME"
     log "  Found snapshot: $SNAPSHOT_NAME on $VM_NAME"
 done
 
 # Confirm
 echo
-read -rp "Revert ALL 4 VMs to snapshot '*${SNAPSHOT_SUFFIX}'? This will destroy current state. [y/N] " confirm
+read -rp "Revert ALL 4 VMs to snapshot 'vm*-${SNAPSHOT_SUFFIX}'? This will destroy current state. [y/N] " confirm
 [[ "$confirm" =~ ^[Yy]$ ]] || die "Aborted"
 
 # Revert each VM
 log "Reverting VMs to snapshots..."
 for i in $(seq 1 $VM_COUNT); do
     VM_NAME="${VM_PREFIX}${i}"
-    SNAPSHOT_NAME="${VM_NAME}-${SNAPSHOT_SUFFIX}"
+    SNAPSHOT_NAME="vm${i}-${SNAPSHOT_SUFFIX}"
 
     log "Reverting $VM_NAME -> $SNAPSHOT_NAME"
 
