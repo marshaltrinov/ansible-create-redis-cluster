@@ -80,3 +80,29 @@
 - name: Display VLAN interface status
   ansible.builtin.debug:
     msg: "{{ vlan_verify.stdout_lines }}"
+
+- name: Build /etc/hosts entries for all cluster nodes
+  ansible.builtin.set_fact:
+    cluster_hosts_entries: |
+      {% for host in groups['redis_cluster'] %}
+      {{ hostvars[host].op_ip }} {{ host }}
+      {{ hostvars[host].app_ip }} {{ host }}-app
+      {{ hostvars[host].local_ip }} {{ host }}-local
+      {% endfor %}
+
+- name: Update /etc/hosts with cluster node entries
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE MANAGED - REDIS CLUSTER NODES"
+    block: "{{ cluster_hosts_entries }}"
+    state: present
+  when: cluster_hosts_entries is defined
+
+- name: Verify /etc/hosts entries
+  ansible.builtin.command: grep -E "(alpabit-dev|10\.10\.0|10\.20\.0|10\.30\.0)" /etc/hosts
+  register: hosts_check
+  changed_when: false
+
+- name: Display /etc/hosts cluster entries
+  ansible.builtin.debug:
+    msg: "{{ hosts_check.stdout_lines }}"
