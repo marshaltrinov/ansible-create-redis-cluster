@@ -20,3 +20,6 @@
 
 - name: Include verification tasks
   ansible.builtin.include_tasks: verification.yml
+
+- name: Include Redis multi-port setup (2 instances per node)
+  ansible.builtin.include_tasks: redis_multi_port.yml

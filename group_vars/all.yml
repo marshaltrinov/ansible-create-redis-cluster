@@ -46,6 +46,12 @@ redis_cluster_node_timeout: 5000
 redis_maxmemory: "0"
 redis_maxmemory_policy: "allkeys-lru"
 
+# Redis Instance 2 (for replica distribution)
+redis_port_2: 6380
+redis_cluster_bus_port_2: 16380
+redis_data_dir_2: "/var/lib/redis-6380"
+redis_log_dir_2: "/var/log/redis"
+
 # Redis Persistence
 redis_appendonly: "yes"
 redis_appendfsync: "everysec"

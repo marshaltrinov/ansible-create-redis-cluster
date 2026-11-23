@@ -13,21 +13,25 @@
     - name: Wait for all nodes cluster bus to be ready (from node itself)
       ansible.builtin.wait_for:
         host: "{{ hostvars[item].local_ip }}"
-        port: "{{ redis_cluster_bus_port }}"
+        port: "{{ item_port }}"
         timeout: 60
         state: started
-      loop: "{{ groups['redis_cluster'] }}"
+      loop:
+        - "{{ redis_cluster_bus_port }}"
+        - "{{ redis_cluster_bus_port_2 }}"
+      loop_control:
+        loop_var: item_port
       run_once: true
 
-    - name: Build cluster create command
+    - name: Build cluster create command (2 instances per node = 8 nodes total)
       ansible.builtin.set_fact:
-        cluster_nodes_list: "{{ groups['redis_cluster'] | map('extract', hostvars, 'local_ip') | map('regex_replace', '^(.*)$', '\\1:6379') | join(' ') }}"
+        cluster_nodes_list: "{{ groups['redis_cluster'] | map('extract', hostvars, 'local_ip') | map('regex_replace', '^(.*)$', '\\1:6379 \\1:6380') | join(' ') }}"
 
     - name: Display cluster nodes
       ansible.builtin.debug:
         msg: "Creating cluster with nodes: {{ cluster_nodes_list }}"
 
-    - name: Create Redis cluster (3 masters, 1 replica each)
+    - name: Create Redis cluster (4 masters, 4 replicas = 8 nodes with --cluster-replicas 1)
       ansible.builtin.command: >
         redis-cli --cluster create {{ cluster_nodes_list }}
         --cluster-replicas 1

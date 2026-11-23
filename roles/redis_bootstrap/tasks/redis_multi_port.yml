@@ -1,0 +1,93 @@
+---
+# =============================================================================
+# REDIS MULTI-PORT SETUP (2 instances per node for master/replica distribution)
+# =============================================================================
+# Creates 2 Redis instances per node: 6379 (primary) and 6380 (secondary)
+# This allows proper master-replica placement across 4 nodes
+
+- name: Create Redis instance 2 config (port 6380)
+  ansible.builtin.template:
+    src: redis.conf.j2
+    dest: /etc/redis/redis-6380.conf
+    owner: root
+    group: redis
+    mode: '0640'
+  vars:
+    redis_port: "{{ redis_port_2 }}"
+    redis_cluster_bus_port: "{{ redis_cluster_bus_port_2 }}"
+    redis_data_dir: "{{ redis_data_dir_2 }}"
+    redis_log_dir: "{{ redis_log_dir_2 }}"
+  notify: Restart redis-6380
+
+- name: Create Redis instance 2 data directory
+  ansible.builtin.file:
+    path: "{{ redis_data_dir_2 }}"
+    state: directory
+    owner: redis
+    group: redis
+    mode: '0750'
+
+- name: Create systemd service for Redis instance 2
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/redis-6380.service
+    content: |
+      [Unit]
+      Description=Advanced key-value store (Instance 2)
+      After=network.target
+      Documentation=http://redis.io/documentation
+
+      [Service]
+      Type=notify
+      ExecStart=/usr/bin/redis-server /etc/redis/redis-6380.conf
+      TimeoutStopSec=0
+      Restart=always
+      User=redis
+      Group=redis
+      RuntimeDirectory=redis-6380
+      RuntimeDirectoryMode=2755
+
+      UMask=007
+      PrivateTmp=yes
+      LimitNOFILE=65535
+      PrivateDevices=yes
+      ProtectHome=yes
+      ReadOnlyDirectories=/
+      ReadWriteDirectories=-{{ redis_data_dir_2 }}
+      ReadWriteDirectories=-/var/log/redis
+      ReadWriteDirectories=-/run/redis-6380
+
+      NoNewPrivileges=true
+      CapabilityBoundingSet=CAP_SYS_RESOURCE
+      ProtectSystem=true
+      ReadWriteDirectories=-/etc/redis
+
+      [Install]
+      WantedBy=multi-user.target
+    mode: '0644'
+  notify: Reload systemd
+
+- name: Enable and start Redis instance 2
+  ansible.builtin.systemd:
+    name: redis-6380
+    enabled: true
+    state: started
+
+- name: Wait for Redis instance 2 to be ready
+  ansible.builtin.wait_for:
+    host: "{{ local_ip }}"
+    port: "{{ redis_port_2 }}"
+    timeout: 30
+    state: started
+
+- name: Open firewall port for Redis instance 2
+  ansible.builtin.firewalld:
+    zone: public
+    port: "{{ item }}"
+    permanent: true
+    state: enabled
+    immediate: true
+  loop:
+    - "{{ redis_port_2 }}/tcp"
+    - "{{ redis_cluster_bus_port_2 }}/tcp"
+  when: ansible_os_family == "RedHat"
+  notify: Reload firewalld
