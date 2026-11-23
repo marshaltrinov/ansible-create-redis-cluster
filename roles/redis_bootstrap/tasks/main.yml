@@ -1,0 +1,22 @@
+---
+# =============================================================================
+# REDIS BOOTSTRAP ROLE — Main Task List
+# =============================================================================
+
+- name: Include time synchronization tasks
+  ansible.builtin.include_tasks: time_sync.yml
+
+- name: Include system prerequisites tasks
+  ansible.builtin.include_tasks: system_prereqs.yml
+
+- name: Include kernel tuning tasks
+  ansible.builtin.include_tasks: kernel_tuning.yml
+
+- name: Include network/VLAN configuration tasks
+  ansible.builtin.include_tasks: network_vlan.yml
+
+- name: Include Redis configuration tasks
+  ansible.builtin.include_tasks: redis_config.yml
+
+- name: Include verification tasks
+  ansible.builtin.include_tasks: verification.yml

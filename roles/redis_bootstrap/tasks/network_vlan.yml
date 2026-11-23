@@ -1,0 +1,82 @@
+---
+# =============================================================================
+# NETWORK / VLAN CONFIGURATION
+# =============================================================================
+
+- name: Verify physical interface exists
+  ansible.builtin.command: ip link show {{ physical_interface }}
+  changed_when: false
+  failed_when: false
+  register: phys_if_check
+
+- name: Fail if physical interface not found
+  ansible.builtin.fail:
+    msg: "Physical interface {{ physical_interface }} not found"
+  when: phys_if_check.rc != 0
+
+- name: Create VLAN {{ op_vlan }} - Operational
+  ansible.builtin.nmcli:
+    type: vlan
+    conn_name: "vlan{{ op_vlan }}"
+    ifname: "{{ physical_interface }}.{{ op_vlan }}"
+    dev: "{{ physical_interface }}"
+    id: "{{ op_vlan }}"
+    ip4: "{{ op_ip }}/{{ network_cidr }}"
+    gw4: "{{ op_gateway }}"
+    state: present
+  register: vlan_op
+
+- name: Activate VLAN {{ op_vlan }}
+  ansible.builtin.nmcli:
+    conn_name: "vlan{{ op_vlan }}"
+    state: active
+
+- name: Create VLAN {{ app_vlan }} - Application
+  ansible.builtin.nmcli:
+    type: vlan
+    conn_name: "vlan{{ app_vlan }}"
+    ifname: "{{ physical_interface }}.{{ app_vlan }}"
+    dev: "{{ physical_interface }}"
+    id: "{{ app_vlan }}"
+    ip4: "{{ app_ip }}/{{ network_cidr }}"
+    gw4: "{{ app_gateway }}"
+    state: present
+  register: vlan_app
+
+- name: Activate VLAN {{ app_vlan }}
+  ansible.builtin.nmcli:
+    conn_name: "vlan{{ app_vlan }}"
+    state: active
+
+- name: Create VLAN {{ local_vlan }} - Local/Cluster (NO GATEWAY)
+  ansible.builtin.nmcli:
+    type: vlan
+    conn_name: "vlan{{ local_vlan }}"
+    ifname: "{{ physical_interface }}.{{ local_vlan }}"
+    dev: "{{ physical_interface }}"
+    id: "{{ local_vlan }}"
+    ip4: "{{ local_ip }}/{{ network_cidr }}"
+    state: present
+  register: vlan_local
+
+- name: Configure VLAN {{ local_vlan }} to never be default route
+  ansible.builtin.nmcli:
+    conn_name: "vlan{{ local_vlan }}"
+    ipv4_never_default: true
+    ipv4_ignore_auto_routes: true
+    ipv4_ignore_auto_dns: true
+    state: present
+
+- name: Activate VLAN {{ local_vlan }}
+  ansible.builtin.nmcli:
+    conn_name: "vlan{{ local_vlan }}"
+    state: active
+
+- name: Verify VLAN interfaces are up
+  ansible.builtin.command: ip -br addr | grep -E "(vlan|{{ physical_interface }}\\.)"
+  register: vlan_verify
+  changed_when: false
+
+- name: Display VLAN interface status
+  ansible.builtin.debug:
+    msg: "{{ vlan_verify.stdout_lines }}"

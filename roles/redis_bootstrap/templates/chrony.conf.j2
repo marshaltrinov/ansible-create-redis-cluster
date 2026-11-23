@@ -1,0 +1,13 @@
+# =============================================================================
+# CHRONY CONFIGURATION — {{ inventory_hostname }}
+# =============================================================================
+
+{% for server in ntp_servers %}
+server {{ server }} iburst
+{% endfor %}
+
+{% for network in chrony_allow_networks %}
+allow {{ network }}
+{% endfor %}
+
+local stratum 10

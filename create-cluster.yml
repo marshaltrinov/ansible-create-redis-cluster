@@ -1,0 +1,61 @@
+---
+# =============================================================================
+# CREATE REDIS CLUSTER
+# =============================================================================
+# Run this AFTER all nodes are bootstrapped with site.yml
+# Usage: ansible-playbook create-cluster.yml
+# =============================================================================
+
+- name: Create Redis Cluster
+  hosts: redis_cluster[0]
+  gather_facts: false
+  tasks:
+    - name: Wait for all nodes cluster bus to be ready
+      ansible.builtin.wait_for:
+        host: "{{ hostvars[item].local_ip }}"
+        port: "{{ redis_cluster_bus_port }}"
+        timeout: 60
+        state: started
+      loop: "{{ groups['redis_cluster'] }}"
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Build cluster create command
+      ansible.builtin.set_fact:
+        cluster_nodes_list: "{{ groups['redis_cluster'] | map('extract', hostvars, 'local_ip') | map('regex_replace', '^(.*)$', '\\1:6379') | join(' ') }}"
+
+    - name: Display cluster nodes
+      ansible.builtin.debug:
+        msg: "Creating cluster with nodes: {{ cluster_nodes_list }}"
+
+    - name: Create Redis cluster (3 masters, 1 replica each)
+      ansible.builtin.command: >
+        redis-cli --cluster create {{ cluster_nodes_list }}
+        --cluster-replicas 1
+        --cluster-yes
+      register: cluster_create
+      changed_when: "'Waiting for the cluster to join' in cluster_create.stdout or 'Performing hash slots allocation' in cluster_create.stdout or 'All 16384 slots covered' in cluster_create.stdout"
+      failed_when: cluster_create.rc != 0 and 'Already cluster node' not in cluster_create.stdout
+
+    - name: Display cluster creation output
+      ansible.builtin.debug:
+        msg: "{{ cluster_create.stdout_lines }}"
+
+    - name: Verify cluster state
+      ansible.builtin.command: redis-cli -h {{ local_ip }} -p {{ redis_port }} cluster info
+      register: cluster_info
+      changed_when: false
+
+    - name: Display cluster info
+      ansible.builtin.debug:
+        msg: "{{ cluster_info.stdout_lines }}"
+
+    - name: Show cluster nodes
+      ansible.builtin.command: redis-cli -h {{ local_ip }} -p {{ redis_port }} cluster nodes
+      register: cluster_nodes_output
+      changed_when: false
+
+    - name: Display cluster nodes
+      ansible.builtin.debug:
+        msg: "{{ cluster_nodes_output.stdout_lines }}"

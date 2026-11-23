@@ -1,0 +1,55 @@
+---
+# =============================================================================
+# VERIFICATION
+# =============================================================================
+
+- name: Check Redis service status
+  ansible.builtin.command: systemctl is-active redis
+  register: redis_status
+  changed_when: false
+
+- name: Display Redis status
+  ansible.builtin.debug:
+    msg: "Redis status: {{ redis_status.stdout }}"
+
+- name: Get Redis version
+  ansible.builtin.command: redis-server --version
+  register: redis_version
+  changed_when: false
+
+- name: Display Redis version
+  ansible.builtin.debug:
+    msg: "Redis version: {{ redis_version.stdout }}"
+
+- name: Check listening ports
+  ansible.builtin.command: ss -ltnp | grep redis
+  register: redis_ports
+  changed_when: false
+
+- name: Display listening ports
+  ansible.builtin.debug:
+    msg: "{{ redis_ports.stdout_lines }}"
+
+- name: Test cluster bus connectivity on Local segment
+  ansible.builtin.wait_for:
+    host: "{{ item }}"
+    port: "{{ redis_cluster_bus_port }}"
+    timeout: 10
+    state: started
+  loop: "{{ cluster_nodes }}"
+  ignore_errors: true
+  register: cluster_bus_check
+
+- name: Display cluster bus connectivity results
+  ansible.builtin.debug:
+    msg: "{{ item.item }}:16379 {{ 'OK' if item.state == 'started' else 'NOT REACHABLE (other nodes may not be ready yet)' }}"
+  loop: "{{ cluster_bus_check.results }}"
+
+- name: Bootstrap complete message
+  ansible.builtin.debug:
+    msg: |
+      === Bootstrap Complete for {{ inventory_hostname }} ===
+
+      Next steps:
+        1. Run this playbook on all 4 nodes
+        2. Then run: ansible-playbook create-cluster.yml from any node

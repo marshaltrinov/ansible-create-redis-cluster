@@ -1,0 +1,22 @@
+---
+# =============================================================================
+# REDIS BOOTSTRAP ROLE — Handlers
+# =============================================================================
+
+- name: Restart chronyd
+  ansible.builtin.systemd:
+    name: chronyd
+    state: restarted
+
+- name: Update grub
+  ansible.builtin.command: grub2-mkconfig -o /boot/grub2/grub.cfg
+  changed_when: false
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart redis
+  ansible.builtin.systemd:
+    name: redis
+    state: restarted

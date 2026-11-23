@@ -1,0 +1,38 @@
+---
+# =============================================================================
+# SYSTEM PREREQUISITES
+# =============================================================================
+
+- name: Upgrade all packages
+  ansible.builtin.dnf:
+    name: '*'
+    state: latest
+
+- name: Add Redis official repository
+  ansible.builtin.copy:
+    dest: /etc/yum.repos.d/redis.repo
+    content: |
+      [Redis]
+      name=Redis
+      baseurl=http://packages.redis.io/rpm/rockylinux9
+      enabled=1
+      gpgcheck=1
+      gpgkey=http://packages.redis.io/gpg
+    mode: '0644'
+
+- name: Refresh DNF cache
+  ansible.builtin.command: dnf makecache
+  changed_when: false
+
+- name: Install Redis and NetworkManager
+  ansible.builtin.dnf:
+    name:
+      - redis
+      - NetworkManager
+    state: present
+
+- name: Enable and start NetworkManager
+  ansible.builtin.systemd:
+    name: NetworkManager
+    enabled: true
+    state: started

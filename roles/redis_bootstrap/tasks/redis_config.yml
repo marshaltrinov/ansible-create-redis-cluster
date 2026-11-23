@@ -1,0 +1,68 @@
+---
+# =============================================================================
+# REDIS CONFIGURATION
+# =============================================================================
+
+- name: Create Redis data directory
+  ansible.builtin.file:
+    path: "{{ redis_data_dir }}"
+    state: directory
+    owner: redis
+    group: redis
+    mode: '0750'
+
+- name: Create Redis log directory
+  ansible.builtin.file:
+    path: "{{ redis_log_dir }}"
+    state: directory
+    owner: redis
+    group: redis
+    mode: '0750'
+
+- name: Generate Redis configuration
+  ansible.builtin.template:
+    src: redis.conf.j2
+    dest: /etc/redis/redis.conf
+    owner: root
+    group: redis
+    mode: '0640'
+  notify: Restart redis
+
+- name: Create systemd drop-in for resource limits
+  ansible.builtin.file:
+    path: /etc/systemd/system/redis.service.d
+    state: directory
+    mode: '0755'
+
+- name: Configure systemd resource limits
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/redis.service.d/limits.conf
+    content: |
+      [Service]
+      LimitNOFILE={{ redis_limit_nofile }}
+      LimitNPROC={{ redis_limit_nproc }}
+      LimitMEMLOCK={{ redis_limit_memlock }}
+      Nice={{ redis_nice }}
+      Restart=on-failure
+      RestartSec=5
+      StartLimitIntervalSec=60
+      StartLimitBurst=3
+    mode: '0644'
+  notify: Reload systemd
+
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Enable and start Redis
+  ansible.builtin.systemd:
+    name: redis
+    enabled: true
+    state: started
+
+- name: Wait for Redis to be ready
+  ansible.builtin.wait_for:
+    host: "{{ local_ip }}"
+    port: "{{ redis_port }}"
+    timeout: 30
+    state: started

@@ -1,0 +1,47 @@
+---
+# =============================================================================
+# REDIS CLUSTER BOOTSTRAP — Ansible Playbook
+# =============================================================================
+# Equivalent to bootstrap-redis-cluster.sh
+# Run: ansible-playbook site.yml
+# =============================================================================
+
+- name: Bootstrap Redis Cluster Nodes
+  hosts: redis_cluster
+  roles:
+    - redis_bootstrap
+
+- name: Create Redis Cluster (run once from first node)
+  hosts: redis_cluster[0]
+  tasks:
+    - name: Wait for all nodes to be ready
+      ansible.builtin.wait_for:
+        host: "{{ item }}"
+        port: 16379
+        timeout: 30
+        state: started
+      loop: "{{ groups['redis_cluster'] | map('extract', hostvars, 'local_ip') }}"
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Create Redis cluster
+      ansible.builtin.command: >
+        redis-cli --cluster create
+        {% for host in groups['redis_cluster'] %}
+        {{ hostvars[host].local_ip }}:6379
+        {% endfor %}
+        --cluster-replicas 1
+        --cluster-yes
+      register: cluster_create
+      changed_when: "'Waiting for the cluster to join' in cluster_create.stdout or 'Performing hash slots allocation' in cluster_create.stdout"
+      failed_when: cluster_create.rc != 0 and 'Already cluster node' not in cluster_create.stdout
+
+    - name: Verify cluster
+      ansible.builtin.command: redis-cli -h {{ local_ip }} -p 6379 cluster info
+      register: cluster_info
+      changed_when: false
+
+    - name: Display cluster info
+      ansible.builtin.debug:
+        msg: "{{ cluster_info.stdout_lines }}"
