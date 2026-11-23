@@ -62,9 +62,7 @@
 - name: Configure VLAN {{ local_vlan }} to never be default route
   ansible.builtin.nmcli:
     conn_name: "vlan{{ local_vlan }}"
-    ipv4_never_default: true
-    ipv4_ignore_auto_routes: true
-    ipv4_ignore_auto_dns: true
+    never_default4: true
     state: present
 
 - name: Activate VLAN {{ local_vlan }}
