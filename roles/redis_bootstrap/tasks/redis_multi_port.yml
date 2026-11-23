@@ -17,6 +17,7 @@
     redis_cluster_bus_port: "{{ redis_cluster_bus_port_2 }}"
     redis_data_dir: "{{ redis_data_dir_2 }}"
     redis_log_dir: "{{ redis_log_dir_2 }}"
+    redis_log_file: "{{ redis_log_file_2 }}"
   notify: Restart redis-6380
 
 - name: Create Redis instance 2 data directory

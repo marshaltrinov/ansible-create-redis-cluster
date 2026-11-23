@@ -51,6 +51,7 @@ redis_port_2: 6380
 redis_cluster_bus_port_2: 16380
 redis_data_dir_2: "/var/lib/redis-6380"
 redis_log_dir_2: "/var/log/redis"
+redis_log_file_2: "redis-6380.log"
 
 # Redis Persistence
 redis_appendonly: "yes"

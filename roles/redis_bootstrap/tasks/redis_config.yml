@@ -26,6 +26,8 @@
     owner: root
     group: redis
     mode: '0640'
+  vars:
+    redis_log_file: "redis.log"
   notify: Restart redis
 
 - name: Create systemd drop-in for resource limits

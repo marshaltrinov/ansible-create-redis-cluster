@@ -53,7 +53,7 @@ tcp-keepalive 300
 
 # --- Logging ---
 loglevel notice
-logfile {{ redis_log_dir }}/redis.log
+logfile {{ redis_log_dir }}/{{ redis_log_file | default('redis.log') }}
 syslog-enabled no
 
 # --- Slow Log ---
