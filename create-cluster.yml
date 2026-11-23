@@ -10,15 +10,13 @@
   hosts: redis_cluster[0]
   gather_facts: false
   tasks:
-    - name: Wait for all nodes cluster bus to be ready
+    - name: Wait for all nodes cluster bus to be ready (from node itself)
       ansible.builtin.wait_for:
         host: "{{ hostvars[item].local_ip }}"
         port: "{{ redis_cluster_bus_port }}"
         timeout: 60
         state: started
       loop: "{{ groups['redis_cluster'] }}"
-      delegate_to: localhost
-      become: false
       run_once: true
 
     - name: Build cluster create command
