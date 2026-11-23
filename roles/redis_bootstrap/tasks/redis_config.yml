@@ -54,11 +54,45 @@
   ansible.builtin.systemd:
     daemon_reload: true
 
+- name: Verify bind IPs exist on interfaces
+  ansible.builtin.command: ip addr show
+  register: ip_addrs
+  changed_when: false
+
+- name: Display IPs for debugging
+  ansible.builtin.debug:
+    msg: "Checking for {{ app_ip }} and {{ local_ip }} in interfaces"
+  when: ansible_check_mode
+
 - name: Enable and start Redis
   ansible.builtin.systemd:
     name: redis
     enabled: true
     state: started
+
+- name: Check Redis status on failure
+  ansible.builtin.command: systemctl status redis --no-pager
+  register: redis_status
+  changed_when: false
+  failed_when: false
+  ignore_errors: true
+
+- name: Check Redis logs on failure
+  ansible.builtin.command: journalctl -u redis --no-pager -n 50
+  register: redis_logs
+  changed_when: false
+  failed_when: false
+  ignore_errors: true
+
+- name: Display Redis status if failed
+  ansible.builtin.debug:
+    msg: "{{ redis_status.stdout_lines }}"
+  when: redis_status.rc != 0
+
+- name: Display Redis logs if failed
+  ansible.builtin.debug:
+    msg: "{{ redis_logs.stdout_lines }}"
+  when: redis_logs.rc != 0
 
 - name: Wait for Redis to be ready
   ansible.builtin.wait_for:
