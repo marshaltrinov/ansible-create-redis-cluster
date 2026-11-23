@@ -104,3 +104,16 @@
 - name: Display /etc/hosts cluster entries
   ansible.builtin.debug:
     msg: "{{ hosts_check.stdout_lines }}"
+
+- name: Open firewall ports for Redis (6379) and cluster bus (16379) on Local VLAN
+  ansible.builtin.firewalld:
+    zone: public
+    port: "{{ item }}"
+    permanent: true
+    state: enabled
+    immediate: true
+  loop:
+    - "6379/tcp"
+    - "16379/tcp"
+  when: ansible_os_family == "RedHat"
+  notify: Reload firewalld

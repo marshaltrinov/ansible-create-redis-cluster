@@ -42,7 +42,7 @@
 
 - name: Display cluster bus connectivity results
   ansible.builtin.debug:
-    msg: "{{ item.item }}:16379 {{ 'OK' if item.state == 'started' else 'NOT REACHABLE (other nodes may not be ready yet)' }}"
+    msg: "{{ item.item }}:16379 {{ 'OK' if item.failed == false else 'NOT REACHABLE (other nodes may not be ready yet)' }}"
   loop: "{{ cluster_bus_check.results }}"
 
 - name: Bootstrap complete message
