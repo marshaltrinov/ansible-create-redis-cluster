@@ -29,7 +29,7 @@
 - name: Activate VLAN {{ op_vlan }}
   ansible.builtin.nmcli:
     conn_name: "vlan{{ op_vlan }}"
-    state: active
+    state: up
 
 - name: Create VLAN {{ app_vlan }} - Application
   ansible.builtin.nmcli:
@@ -46,7 +46,7 @@
 - name: Activate VLAN {{ app_vlan }}
   ansible.builtin.nmcli:
     conn_name: "vlan{{ app_vlan }}"
-    state: active
+    state: up
 
 - name: Create VLAN {{ local_vlan }} - Local/Cluster (NO GATEWAY)
   ansible.builtin.nmcli:
@@ -70,7 +70,7 @@
 - name: Activate VLAN {{ local_vlan }}
   ansible.builtin.nmcli:
     conn_name: "vlan{{ local_vlan }}"
-    state: active
+    state: up
 
 - name: Verify VLAN interfaces are up
   ansible.builtin.command: ip -br addr | grep -E "(vlan|{{ physical_interface }}\\.)"
