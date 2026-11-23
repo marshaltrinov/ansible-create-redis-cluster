@@ -71,6 +71,33 @@
     name: redis-6380
     enabled: true
     state: started
+  register: redis2_start
+  ignore_errors: true
+
+- name: Check Redis instance 2 status
+  ansible.builtin.command: systemctl status redis-6380 --no-pager
+  register: redis2_status
+  changed_when: false
+  failed_when: false
+
+- name: Check Redis instance 2 logs
+  ansible.builtin.command: journalctl -u redis-6380 --no-pager -n 30
+  register: redis2_logs
+  changed_when: false
+  failed_when: false
+
+- name: Display Redis instance 2 status
+  ansible.builtin.debug:
+    msg: "{{ redis2_status.stdout_lines }}"
+
+- name: Display Redis instance 2 logs
+  ansible.builtin.debug:
+    msg: "{{ redis2_logs.stdout_lines }}"
+
+- name: Fail if Redis instance 2 didn't start
+  ansible.builtin.fail:
+    msg: "Redis instance 2 (port 6380) failed to start. Check logs above."
+  when: redis2_start.failed
 
 - name: Wait for Redis instance 2 to be ready
   ansible.builtin.wait_for:
