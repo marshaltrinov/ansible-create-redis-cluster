@@ -14,6 +14,7 @@ cluster-enabled yes
 cluster-config-file nodes.conf
 cluster-node-timeout {{ redis_cluster_node_timeout }}
 cluster-require-full-coverage yes
+cluster-bus-port-protected-mode no
 
 # --- Persistence ---
 appendonly {{ redis_appendonly }}

@@ -21,12 +21,25 @@
     enabled: true
     state: started
 
-- name: Force time sync
+- name: Force time sync (first attempt)
   ansible.builtin.command: chronyc -a makestep
   changed_when: false
 
 - name: Enable NTP
   ansible.builtin.command: timedatectl set-ntp true
+  changed_when: false
+
+- name: Wait for chrony to sync (up to 60s)
+  ansible.builtin.shell: |
+    for i in {1..12}; do
+      chronyc -a waitsync 5 0.1 && break
+      sleep 5
+    done
+  changed_when: false
+  failed_when: false
+
+- name: Force time sync again (ensure clock stepped)
+  ansible.builtin.command: chronyc -a makestep
   changed_when: false
 
 - name: Verify time sync
@@ -38,3 +51,13 @@
 - name: Display time sync status
   ansible.builtin.debug:
     msg: "{{ chrony_sources.stdout_lines }}"
+
+- name: Show final time offset
+  ansible.builtin.command: chronyc tracking | grep "System time"
+  register: chrony_tracking
+  changed_when: false
+  failed_when: false
+
+- name: Display system time offset
+  ansible.builtin.debug:
+    msg: "{{ chrony_tracking.stdout }}"
