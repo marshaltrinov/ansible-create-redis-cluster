@@ -27,6 +27,12 @@
     owner: redis
     group: redis
     mode: '0750'
+    recurse: true
+
+- name: Restore SELinux context on Redis instance 2 data directory
+  ansible.builtin.command: "restorecon -Rv {{ redis_data_dir_2 }}"
+  changed_when: false
+  when: ansible_os_family == "RedHat"
 
 - name: Create systemd service for Redis instance 2
   ansible.builtin.copy:
@@ -72,6 +78,7 @@
     name: redis-6380
     enabled: true
     state: started
+    daemon_reload: true
   register: redis2_start
   ignore_errors: true
 
