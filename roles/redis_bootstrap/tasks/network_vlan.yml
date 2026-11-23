@@ -19,8 +19,8 @@
     type: vlan
     conn_name: "vlan{{ op_vlan }}"
     ifname: "{{ physical_interface }}.{{ op_vlan }}"
-    dev: "{{ physical_interface }}"
-    id: "{{ op_vlan }}"
+    vlandev: "{{ physical_interface }}"
+    vlanid: "{{ op_vlan }}"
     ip4: "{{ op_ip }}/{{ network_cidr }}"
     gw4: "{{ op_gateway }}"
     state: present
@@ -36,8 +36,8 @@
     type: vlan
     conn_name: "vlan{{ app_vlan }}"
     ifname: "{{ physical_interface }}.{{ app_vlan }}"
-    dev: "{{ physical_interface }}"
-    id: "{{ app_vlan }}"
+    vlandev: "{{ physical_interface }}"
+    vlanid: "{{ app_vlan }}"
     ip4: "{{ app_ip }}/{{ network_cidr }}"
     gw4: "{{ app_gateway }}"
     state: present
@@ -53,8 +53,8 @@
     type: vlan
     conn_name: "vlan{{ local_vlan }}"
     ifname: "{{ physical_interface }}.{{ local_vlan }}"
-    dev: "{{ physical_interface }}"
-    id: "{{ local_vlan }}"
+    vlandev: "{{ physical_interface }}"
+    vlanid: "{{ local_vlan }}"
     ip4: "{{ local_ip }}/{{ network_cidr }}"
     state: present
   register: vlan_local
