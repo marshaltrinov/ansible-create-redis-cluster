@@ -21,6 +21,11 @@
     name: redis
     state: restarted
 
+- name: Restart redis-6380
+  ansible.builtin.systemd:
+    name: redis-6380
+    state: restarted
+
 - name: Reload firewalld
   ansible.builtin.systemd:
     name: firewalld
