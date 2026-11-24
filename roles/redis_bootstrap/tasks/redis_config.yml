@@ -65,13 +65,13 @@
   changed_when: false
 
 - name: Check if app_ip is configured on interface
-  ansible.builtin.command: ip addr show | grep -q "{{ app_ip }}"
+  ansible.builtin.shell: ip addr show | grep -q "{{ app_ip }}/{{ network_cidr }}"
   register: app_ip_check
   changed_when: false
   failed_when: false
 
 - name: Check if local_ip is configured on interface
-  ansible.builtin.command: ip addr show | grep -q "{{ local_ip }}"
+  ansible.builtin.shell: ip addr show | grep -q "{{ local_ip }}/{{ network_cidr }}"
   register: local_ip_check
   changed_when: false
   failed_when: false
