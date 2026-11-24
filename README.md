@@ -219,24 +219,46 @@ All variables are defined in `group_vars/all.yml` with detailed comments:
 ## Verification Commands
 
 ```bash
-# Check cluster status
-redis-cli -h 10.30.0.11 -p 6379 cluster info
+# Check cluster status (use -c for cluster mode to follow redirects)
+redis-cli -c -h 10.30.0.11 -p 6379 cluster info
 
 # Show cluster nodes
-redis-cli -h 10.30.0.11 -p 6379 cluster nodes
+redis-cli -c -h 10.30.0.11 -p 6379 cluster nodes
 
 # Check keyspace
-redis-cli -h 10.30.0.11 -p 6379 info keyspace
+redis-cli -c -h 10.30.0.11 -p 6379 info keyspace
 
-# Test replication
-redis-cli -h 10.30.0.11 -p 6379 set testkey "hello"
-redis-cli -h 10.30.0.12 -p 6379 get testkey
+# Test replication (use -c to auto-follow MOVED redirects)
+redis-cli -c -h 10.30.0.11 -p 6379 set testkey "hello"
+redis-cli -c -h 10.30.0.11 -p 6379 get testkey
+
+# Check cluster slots distribution
+redis-cli -c -h 10.30.0.11 -p 6379 cluster slots
 
 # Check cluster bus connectivity
 for ip in 10.30.0.11 10.30.0.12 10.30.0.13 10.30.0.14; do
   timeout 2 bash -c "cat < /dev/null > /dev/tcp/$ip/16379" && echo "$ip:16379 OK" || echo "$ip:16379 FAIL"
 done
 ```
+
+### Important: Use `-c` flag for cluster mode
+
+Redis Cluster uses **hash slots** (0-16383) distributed across masters. When you send a command to a node that doesn't own the key's slot, Redis returns a `MOVED` redirect.
+
+**Without `-c`** (your experience):
+```bash
+$ redis-cli -h 10.30.0.11 -p 6379 set testkey "hello"
+(error) MOVED 4757 10.30.0.12:6379
+```
+
+**With `-c`** (auto-follows redirect):
+```bash
+$ redis-cli -c -h 10.30.0.11 -p 6379 set testkey "hello"
+-> Redirected to slot [4757] located at 10.30.0.12:6379
+OK
+```
+
+Your application client library should also use cluster mode (e.g., `redis-py` with `RedisCluster`, `lettuce` with `RedisClusterClient`, etc.).
 
 ## Troubleshooting
 
@@ -250,6 +272,7 @@ done
 | Firewall blocks cluster bus | Verify `firewall-cmd --list-ports` includes 16379/tcp 16380/tcp |
 | "Already cluster node" error | Nodes already clustered; use `redis-cli cluster reset` on all nodes first |
 | Replica on same node | Ensure 2 instances per node; cluster-replicas=1 distributes across nodes |
+| `MOVED` redirect error | Use `redis-cli -c` (cluster mode) to auto-follow redirects; this is normal cluster behavior |
 
 ## Security Considerations
 
