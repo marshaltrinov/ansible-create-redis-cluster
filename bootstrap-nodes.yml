@@ -1,3 +1,23 @@
+---
+# =============================================================================
+# BOOTSTRAP REDIS CLUSTER NODES
+# =============================================================================
+# Run this FIRST on all nodes to prepare them for Redis cluster.
+# Usage: ansible-playbook bootstrap-nodes.yml
+#
+# This playbook configures each node with:
+#   1. Time synchronization (chrony + Google NTP)
+#   2. System prerequisites (DNF upgrade, Redis repo, NetworkManager)
+#   3. Kernel tuning (sysctl, disable THP, network buffers)
+#   4. Network/VLAN configuration (3 VLANs on physical interface)
+#   5. Redis cluster configuration (2 instances per node: 6379 + 6380)
+#   6. Firewall rules (ports 6379, 6380, 16379, 16380)
+#   7. Health verification
+#
+# After ALL 4 nodes are bootstrapped, run:
+#   ansible-playbook create-cluster.yml
+# =============================================================================
+
 - name: Bootstrap Redis Cluster Nodes
   hosts: redis_cluster
   roles:
