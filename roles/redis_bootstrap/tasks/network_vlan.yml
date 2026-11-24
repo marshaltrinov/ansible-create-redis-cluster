@@ -70,19 +70,6 @@
     conn_name: "vlan{{ local_vlan }}"
     state: up
 
-- name: Wait for VLAN IPs to be assigned
-  ansible.builtin.wait_for:
-    host: "{{ item }}"
-    port: 22
-    timeout: 30
-    state: started
-  loop:
-    - "{{ op_ip }}"
-    - "{{ app_ip }}"
-    - "{{ local_ip }}"
-  delegate_to: localhost
-  ignore_errors: true
-
 - name: Verify VLAN interfaces are up
   ansible.builtin.shell: ip -br addr | grep -E "(vlan|{{ physical_interface }}\\.)"
   register: vlan_verify
