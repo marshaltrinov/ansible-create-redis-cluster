@@ -2,7 +2,7 @@
 # =============================================================================
 # PRE-FLIGHT VALIDATION
 # =============================================================================
-# Run this BEFORE site.yml to validate environment readiness
+# Run this BEFORE bootstrap-nodes.yml to validate environment readiness
 # Usage: ansible-playbook preflight.yml
 # =============================================================================
 
@@ -186,4 +186,4 @@
           === Pre-flight Validation Complete ===
 
           All checks passed. You can now run:
-          ansible-playbook site.yml
+          ansible-playbook bootstrap-nodes.yml

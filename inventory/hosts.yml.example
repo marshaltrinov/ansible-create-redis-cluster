@@ -67,10 +67,10 @@ all:
 #     643266336139633864353132...
 #
 # Decrypt at runtime:
-#   ansible-playbook -i inventory/hosts.yml site.yml --ask-vault-pass
+#   ansible-playbook -i inventory/hosts.yml bootstrap-nodes.yml --ask-vault-pass
 #
 # Or use vault password file:
-#   ansible-playbook -i inventory/hosts.yml site.yml --vault-password-file ~/.vault_pass
+#   ansible-playbook -i inventory/hosts.yml bootstrap-nodes.yml --vault-password-file ~/.vault_pass
 # -----------------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------

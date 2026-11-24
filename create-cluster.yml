@@ -2,7 +2,7 @@
 # =============================================================================
 # CREATE REDIS CLUSTER
 # =============================================================================
-# Run this AFTER all nodes are bootstrapped with site.yml
+# Run this AFTER all nodes are bootstrapped with bootstrap-nodes.yml
 # Usage: ansible-playbook create-cluster.yml
 # =============================================================================
 

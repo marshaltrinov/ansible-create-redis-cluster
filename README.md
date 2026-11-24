@@ -73,7 +73,7 @@ This validates:
 
 ```bash
 # From control machine
-ansible-playbook site.yml
+ansible-playbook bootstrap-nodes.yml
 ```
 
 This will:
@@ -102,8 +102,8 @@ This creates a **4-master, 4-replica cluster** (8 nodes total, 16384 slots cover
 ```
 ansible-create-redis-cluster/
 ├── ansible.cfg                 # Ansible configuration
-├── site.yml                    # Main bootstrap playbook (run first)
-├── create-cluster.yml          # Cluster creation playbook (run after site.yml)
+├── bootstrap-nodes.yml         # Node bootstrap playbook (run first)
+├── create-cluster.yml          # Cluster creation playbook (run after bootstrap-nodes.yml)
 ├── preflight.yml               # Pre-deployment validation
 ├── inventory/
 │   ├── hosts.yml               # Your inventory (create from example)
@@ -133,7 +133,7 @@ ansible-create-redis-cluster/
 ### Change Physical Interface
 
 ```bash
-ansible-playbook site.yml -e "physical_interface=ens192"
+ansible-playbook bootstrap-nodes.yml -e "physical_interface=ens192"
 ```
 
 Or edit `group_vars/all.yml`:
