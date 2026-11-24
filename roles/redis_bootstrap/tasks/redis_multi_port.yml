@@ -5,7 +5,6 @@
 # Creates 2 Redis instances per node: 6379 (primary) and 6380 (secondary)
 # This allows proper master-replica placement across 4 nodes
 
----
 - name: Create Redis instance 2 data directory
   ansible.builtin.file:
     path: /var/lib/redis-6380
@@ -24,18 +23,41 @@
     mode: '0750'
     recurse: true
 
-- name: Restore SELinux context on Redis 6380 directories
-  ansible.builtin.command: "restorecon -Rv /var/lib/redis-6380 /var/log/redis"
-  changed_when: false
+- name: Configure SELinux file context and ports for Redis 6380
   when: ansible_facts['os_family'] == "RedHat"
+  block:
+    - name: Set SELinux fcontext for /var/lib/redis-6380
+      community.general.sefcontext:
+        target: '/var/lib/redis-6380(/.*)?'
+        setype: redis_var_lib_t
+        state: present
+
+    - name: Restore SELinux context on Redis 6380 directories
+      ansible.builtin.command: restorecon -Rv /var/lib/redis-6380 /var/log/redis
+      changed_when: false
+
+    - name: Allow Redis 6380 client and cluster bus ports in SELinux
+      community.general.seport:
+        ports:
+          - 6380
+          - 16380
+        proto: tcp
+        setype: redis_port_t
+        state: present
 
 - name: Create Redis instance 2 config (port 6380)
   ansible.builtin.template:
-    src: redis-6380.conf.j2
+    src: redis.conf.j2
     dest: /etc/redis/redis-6380.conf
     owner: redis
     group: redis
     mode: '0640'
+  vars:
+    redis_port: 6380
+    redis_cluster_bus_port: 16380
+    redis_data_dir: /var/lib/redis-6380
+    redis_log_file: redis-6380.log
+  notify: Restart redis-6380
 
 - name: Create systemd service for Redis instance 2
   ansible.builtin.copy:
@@ -49,7 +71,8 @@
       [Service]
       Type=notify
       ExecStart=/usr/bin/redis-server /etc/redis/redis-6380.conf
-      TimeoutStopSec=0
+      TimeoutStartSec=30
+      TimeoutStopSec=30
       Restart=always
       User=redis
       Group=redis
@@ -69,12 +92,13 @@
 
       [Install]
       WantedBy=multi-user.target
+  notify: Restart redis-6380
 
 - name: Enable and start Redis instance 2
   ansible.builtin.systemd:
     name: redis-6380
     enabled: true
-    state: restarted
+    state: started
     daemon_reload: true
 
 - name: Wait for Redis instance 2 to be ready

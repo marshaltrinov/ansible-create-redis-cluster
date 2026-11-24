@@ -1,5 +1,5 @@
 # =============================================================================
-# REDIS CLUSTER CONFIG — {{ inventory_hostname }}
+# REDIS CLUSTER CONFIG — {{ inventory_hostname }} (Port {{ redis_port }})
 # =============================================================================
 
 # --- Network ---
@@ -11,7 +11,7 @@ cluster-announce-bus-port {{ redis_cluster_bus_port }}
 
 # --- Cluster ---
 cluster-enabled yes
-cluster-config-file nodes.conf
+cluster-config-file nodes-{{ redis_port }}.conf
 cluster-node-timeout {{ redis_cluster_node_timeout }}
 cluster-require-full-coverage yes
 cluster-bus-port-protected-mode no
@@ -21,7 +21,8 @@ supervised systemd
 
 # --- Persistence ---
 appendonly {{ redis_appendonly }}
-appendfilename "appendonly.aof"
+appendfilename "appendonly-{{ redis_port }}.aof"
+appenddirname "appendonlydir-{{ redis_port }}"
 appendfsync {{ redis_appendfsync }}
 auto-aof-rewrite-percentage {{ redis_auto_aof_rewrite_percentage }}
 auto-aof-rewrite-min-size {{ redis_auto_aof_rewrite_min_size }}
@@ -32,7 +33,7 @@ save {{ save_point }}
 
 rdbcompression yes
 rdbchecksum yes
-dbfilename dump.rdb
+dbfilename dump-{{ redis_port }}.rdb
 dir {{ redis_data_dir }}
 
 # --- Memory ---
@@ -53,7 +54,7 @@ tcp-keepalive 300
 
 # --- Logging ---
 loglevel notice
-logfile {{ redis_log_dir }}/{{ redis_log_file | default('redis.log') }}
+logfile {{ redis_log_dir }}/{{ redis_log_file | default('redis-' ~ redis_port ~ '.log') }}
 syslog-enabled no
 
 # --- Slow Log ---

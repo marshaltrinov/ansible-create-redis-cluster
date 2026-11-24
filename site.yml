@@ -6,14 +6,20 @@
 - name: Create Redis Cluster (run once from first node)
   hosts: redis_cluster[0]
   tasks:
-    - name: Wait for all master and replica cluster bus ports to be ready
+    - name: Wait for all master and replica client & cluster bus ports to be ready
       ansible.builtin.wait_for:
         host: "{{ item.0 }}"
         port: "{{ item.1 }}"
         timeout: 30
         state: started
-      loop: "{{ (groups['redis_cluster'] | map('extract', hostvars, 'local_ip') | list) | product([16379, 16380]) | list }}"
+      loop: "{{ (groups['redis_cluster'] | map('extract', hostvars, 'local_ip') | list) | product([6379, 6380, 16379, 16380]) | list }}"
       run_once: true
+
+    - name: Check if Redis cluster is already initialized
+      ansible.builtin.command: redis-cli -h {{ local_ip }} -p 6379 cluster info
+      register: pre_cluster_info
+      changed_when: false
+      failed_when: false
 
     - name: Create Redis cluster (4 masters on 6379, 4 replicas on 6380)
       ansible.builtin.command: >
@@ -27,8 +33,12 @@
         --cluster-replicas 1
         --cluster-yes
       register: cluster_create
-      changed_when: "'Waiting for the cluster to join' in cluster_create.stdout or 'Performing hash slots allocation' in cluster_create.stdout"
-      failed_when: cluster_create.rc != 0 and 'Already cluster node' not in cluster_create.stdout
+      when: "'cluster_state:ok' not in pre_cluster_info.stdout"
+      changed_when: "'Performing hash slots allocation' in cluster_create.stdout"
+      failed_when: >
+        cluster_create.rc != 0 and
+        'not empty' not in (cluster_create.stdout + cluster_create.stderr) and
+        'Already cluster node' not in (cluster_create.stdout + cluster_create.stderr)
 
     - name: Verify cluster info
       ansible.builtin.command: redis-cli -h {{ local_ip }} -p 6379 cluster info
