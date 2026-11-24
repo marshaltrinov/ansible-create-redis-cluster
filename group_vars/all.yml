@@ -1,34 +1,52 @@
 # =============================================================================
 # REDIS CLUSTER BOOTSTRAP — Global Variables
 # =============================================================================
+# This file contains all configurable variables for the Redis cluster deployment.
+# For production, consider using Ansible Vault for sensitive values.
+# =============================================================================
 
-# Network Configuration
+# -----------------------------------------------------------------------------
+# NETWORK CONFIGURATION
+# -----------------------------------------------------------------------------
+# Physical interface to create VLANs on (verify with: ip link)
 physical_interface: "enp1s0"
 
-# VLAN IDs
+# VLAN IDs (must be unique, 1-4094)
+# VLAN 100: Operational network (management, monitoring)
+# VLAN 200: Application network (client traffic)
+# VLAN 300: Cluster bus network (inter-node replication, NO GATEWAY)
 op_vlan: 100
 app_vlan: 200
 local_vlan: 300
 
-# Gateways
+# Gateways (only for VLANs with external connectivity)
+# local_vlan (300) has NO GATEWAY - isolated cluster bus segment
 op_gateway: "10.10.0.1"
 app_gateway: "10.20.0.1"
 
-# Network CIDR
+# Network CIDR for all VLANs (/20 = 4094 hosts per VLAN)
 network_cidr: "20"
 
-# Time Synchronization
+# -----------------------------------------------------------------------------
+# TIME SYNCHRONIZATION
+# -----------------------------------------------------------------------------
+# NTP servers for chrony (Google Public NTP by default)
 ntp_servers:
   - "time1.google.com"
   - "time2.google.com"
   - "time3.google.com"
   - "time4.google.com"
+
+# Networks allowed to query this chrony instance
 chrony_allow_networks:
   - "10.10.0.0/20"
   - "10.20.0.0/20"
   - "10.30.0.0/20"
 
-# Kernel Parameters
+# -----------------------------------------------------------------------------
+# KERNEL PARAMETERS (sysctl)
+# -----------------------------------------------------------------------------
+# These are applied via /etc/sysctl.d/99-redis.conf
 sysctl_params:
   vm.overcommit_memory: 1
   vm.transparent_hugepage: "never"
@@ -39,45 +57,57 @@ sysctl_params:
   net.netfilter.nf_conntrack_max: 1000000
   net.netfilter.nf_conntrack_tcp_timeout_established: 86400
 
-# Redis Configuration
+# -----------------------------------------------------------------------------
+# REDIS CONFIGURATION - PRIMARY INSTANCE (PORT 6379)
+# -----------------------------------------------------------------------------
 redis_port: 6379
 redis_cluster_bus_port: 16379
 redis_cluster_node_timeout: 5000
-redis_maxmemory: "0"
+redis_maxmemory: "0"                 # 0 = unlimited, or e.g. "4gb"
 redis_maxmemory_policy: "allkeys-lru"
 
-# Redis Instance 2 (for replica distribution)
+# -----------------------------------------------------------------------------
+# REDIS CONFIGURATION - SECONDARY INSTANCE (PORT 6380)
+# -----------------------------------------------------------------------------
+# Second instance per node for proper master/replica distribution
+# With 4 nodes x 2 instances = 8 nodes, --cluster-replicas 1 gives 4 masters + 4 replicas
 redis_port_2: 6380
 redis_cluster_bus_port_2: 16380
 redis_data_dir_2: "/var/lib/redis-6380"
 redis_log_dir_2: "/var/log/redis"
 redis_log_file_2: "redis-6380.log"
 
-# Redis Persistence
-redis_appendonly: "yes"
-redis_appendfsync: "everysec"
+# -----------------------------------------------------------------------------
+# REDIS PERSISTENCE
+# -----------------------------------------------------------------------------
+redis_appendonly: "yes"              # Enable AOF persistence
+redis_appendfsync: "everysec"        # fsync every second (balance durability/performance)
 redis_auto_aof_rewrite_percentage: 100
 redis_auto_aof_rewrite_min_size: "64mb"
 
-# Redis Save Points
+# RDB save points (time seconds changes count)
 redis_save_points:
-  - "900 1"
-  - "300 10"
-  - "60 10000"
+  - "900 1"      # Save after 900 sec if at least 1 change
+  - "300 10"     # Save after 300 sec if at least 10 changes
+  - "60 10000"   # Save after 60 sec if at least 10000 changes
 
-# Directories
+# -----------------------------------------------------------------------------
+# DIRECTORIES
+# -----------------------------------------------------------------------------
 redis_data_dir: "/var/lib/redis"
 redis_log_dir: "/var/log/redis"
 
-# Systemd Limits
+# -----------------------------------------------------------------------------
+# SYSTEMD RESOURCE LIMITS
+# -----------------------------------------------------------------------------
 redis_limit_nofile: 65535
 redis_limit_nproc: 65535
 redis_limit_memlock: "infinity"
 redis_nice: -5
 
-# Cluster Nodes (for verification)
-cluster_nodes:
-  - "10.30.0.11"
-  - "10.30.0.12"
-  - "10.30.0.13"
-  - "10.30.0.14"
+# -----------------------------------------------------------------------------
+# DERIVED VARIABLES (auto-populated from inventory)
+# -----------------------------------------------------------------------------
+# cluster_nodes is derived from inventory hosts' local_ip values
+# Do not set manually - it's computed in tasks
+# cluster_nodes: "{{ groups['redis_cluster'] | map('extract', hostvars, 'local_ip') | list }}"

@@ -12,45 +12,64 @@ Ansible equivalent of `bootstrap-redis-cluster.sh` for deploying a 4-node Redis 
 │  VLAN 200 (Application)  10.20.0.0/20  GW: 10.20.0.1          │
 │  VLAN 300 (Cluster Bus)  10.30.0.0/20  NO GATEWAY             │
 └─────────────────────────────────────────────────────────────────┘
-
-Node Mapping:
-┌──────────────┬──────────────┬──────────────┬──────────────┐
-│ alpabit-dev-01 │ alpabit-dev-02 │ alpabit-dev-03 │ alpabit-dev-04 │
-├──────────────┼──────────────┼──────────────┼──────────────┤
-│ Op: 10.10.0.11 │ Op: 10.10.0.12 │ Op: 10.10.0.13 │ Op: 10.10.0.14 │
-│ App: 10.20.0.11│ App: 10.20.0.12│ App: 10.20.0.13│ App: 10.20.0.14│
-│ Local:10.30.0.11│ Local:10.30.0.12│ Local:10.30.0.13│ Local:10.30.0.14│
-└──────────────┴──────────────┴──────────────┴──────────────┘
 ```
+
+**Node Mapping:**
+
+| Node | Operational (VLAN 100) | Application (VLAN 200) | Cluster Bus (VLAN 300) |
+|------|------------------------|------------------------|------------------------|
+| alpabit-dev-01 | 10.10.0.11 | 10.20.0.11 | 10.30.0.11 |
+| alpabit-dev-02 | 10.10.0.12 | 10.20.0.12 | 10.30.0.12 |
+| alpabit-dev-03 | 10.10.0.13 | 10.20.0.13 | 10.30.0.13 |
+| alpabit-dev-04 | 10.10.0.14 | 10.20.0.14 | 10.30.0.14 |
+
+**Why 3 VLANs?**
+- **VLAN 100 (Operational)**: Management, monitoring, SSH access. Has gateway for external connectivity.
+- **VLAN 200 (Application)**: Client application traffic. Has gateway for app connectivity.
+- **VLAN 300 (Cluster Bus)**: Redis cluster replication traffic (ports 16379/16380). **No gateway** - isolated segment for security and performance.
+
+**Why 2 Redis instances per node (6379 + 6380)?**
+With 4 nodes × 2 instances = 8 total nodes, using `--cluster-replicas 1` creates 4 masters + 4 replicas, ensuring each master's replica lands on a different physical node for HA.
 
 ## Prerequisites
 
 - Ansible 2.12+ installed on control machine
-- SSH access to all 4 nodes as root
-- Rocky Linux 9 on target nodes
+- SSH access to all 4 nodes as root (or with passwordless sudo)
+- Rocky Linux 9 (or RHEL 9 compatible) on target nodes
 - Physical interface `enp1s0` (configurable via `physical_interface` variable)
+- VLAN-capable network infrastructure (switches configured for VLANs 100, 200, 300)
 
 ## Quick Start
 
 ### 1. Configure Inventory
 
-Edit `inventory/hosts.yml` with your actual node IPs:
+Copy the example and edit with your actual node IPs:
 
-```yaml
-all:
-  children:
-    redis_cluster:
-      hosts:
-        alpabit-dev-01:
-          ansible_host: 10.10.0.11   # Your node 1 operational IP
-          node_index: 1
-          op_ip: 10.10.0.11
-          app_ip: 10.20.0.11
-          local_ip: 10.30.0.11
-        # ... repeat for nodes 2-4
+```bash
+cp inventory/hosts.yml.example inventory/hosts.yml
+# Edit inventory/hosts.yml with your IPs and credentials
 ```
 
-### 2. Run Bootstrap on All Nodes
+For production, encrypt sensitive values:
+```bash
+ansible-vault encrypt_string 'your-password' --name 'vault_redis_password'
+```
+
+### 2. Run Pre-flight Validation (Recommended)
+
+```bash
+ansible-playbook preflight.yml
+```
+
+This validates:
+- OS compatibility (Rocky Linux 9)
+- Physical interface existence
+- SELinux/firewall status
+- Disk space and memory
+- SSH connectivity between nodes
+- VLAN ID and IP address validity
+
+### 3. Run Bootstrap on All Nodes
 
 ```bash
 # From control machine
@@ -62,11 +81,13 @@ This will:
 2. ✅ Upgrade system & install Redis + NetworkManager
 3. ✅ Apply kernel tuning (THP disabled, network buffers, conntrack)
 4. ✅ Create 3 VLANs on physical interface
-5. ✅ Configure Redis for cluster mode
-6. ✅ Start Redis service
-7. ✅ Verify cluster bus connectivity
+5. ✅ Configure `/etc/hosts` with all cluster node entries
+6. ✅ Open firewall ports (6379, 6380, 16379, 16380)
+7. ✅ Configure Redis for cluster mode (2 instances per node)
+8. ✅ Start Redis services
+9. ✅ Verify cluster bus connectivity
 
-### 3. Create the Cluster
+### 4. Create the Cluster
 
 After all 4 nodes are bootstrapped:
 
@@ -74,19 +95,21 @@ After all 4 nodes are bootstrapped:
 ansible-playbook create-cluster.yml
 ```
 
-This creates a 3-master, 1-replica-per-master cluster (6 shards total).
+This creates a **4-master, 4-replica cluster** (8 nodes total, 16384 slots covered).
 
 ## Project Structure
 
 ```
 ansible-create-redis-cluster/
-├── ansible.cfg              # Ansible configuration
-├── site.yml                 # Main bootstrap playbook
-├── create-cluster.yml       # Cluster creation playbook
+├── ansible.cfg                 # Ansible configuration
+├── site.yml                    # Main bootstrap playbook (run first)
+├── create-cluster.yml          # Cluster creation playbook (run after site.yml)
+├── preflight.yml               # Pre-deployment validation
 ├── inventory/
-│   └── hosts.yml            # Inventory with node IPs
+│   ├── hosts.yml               # Your inventory (create from example)
+│   └── hosts.yml.example       # Example with vault placeholders
 ├── group_vars/
-│   └── all.yml              # Global variables
+│   └── all.yml                 # Global variables (all configurable)
 └── roles/
     └── redis_bootstrap/
         ├── tasks/
@@ -94,12 +117,13 @@ ansible-create-redis-cluster/
         │   ├── time_sync.yml      # Chrony/NTP
         │   ├── system_prereqs.yml # DNF, Redis repo
         │   ├── kernel_tuning.yml  # Sysctl, THP
-        │   ├── network_vlan.yml   # NMCLI VLANs
-        │   ├── redis_config.yml   # Redis config, systemd
+        │   ├── network_vlan.yml   # NMCLI VLANs + firewall + /etc/hosts
+        │   ├── redis_config.yml   # Redis config, systemd (instance 1)
+        │   ├── redis_multi_port.yml # Redis instance 2 (port 6380)
         │   └── verification.yml   # Health checks
         ├── templates/
         │   ├── chrony.conf.j2     # Chrony template
-        │   └── redis.conf.j2      # Redis config template
+        │   └── redis.conf.j2      # Redis config template (port-aware)
         └── handlers/
             └── main.yml           # Service restarts
 ```
@@ -123,9 +147,74 @@ physical_interface: "ens192"
 network_cidr: "24"  # Instead of /20
 ```
 
-### Disable Specific VLAN
+### Change VLAN IDs
 
-Set the VLAN ID to empty or comment out in tasks.
+```yaml
+op_vlan: 110
+app_vlan: 210
+local_vlan: 310
+```
+
+### Change NTP Servers
+
+```yaml
+ntp_servers:
+  - "time.cloudflare.com"
+  - "ntp.ubuntu.com"
+```
+
+### Configure Redis Memory Limit
+
+```yaml
+redis_maxmemory: "4gb"
+redis_maxmemory_policy: "allkeys-lru"
+```
+
+### Enable Redis Authentication (Production)
+
+Add to `group_vars/all.yml` or vault:
+```yaml
+redis_requirepass: "your-strong-password"
+redis_masterauth: "your-strong-password"
+```
+
+Then update `redis.conf.j2` to include:
+```jinja
+{% if redis_requirepass is defined %}
+requirepass {{ redis_requirepass }}
+masterauth {{ redis_masterauth }}
+{% endif %}
+```
+
+## Variable Reference
+
+All variables are defined in `group_vars/all.yml` with detailed comments:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `physical_interface` | `enp1s0` | Physical NIC for VLANs |
+| `op_vlan` | `100` | Operational VLAN ID |
+| `app_vlan` | `200` | Application VLAN ID |
+| `local_vlan` | `300` | Cluster Bus VLAN ID |
+| `op_gateway` | `10.10.0.1` | Gateway for VLAN 100 |
+| `app_gateway` | `10.20.0.1` | Gateway for VLAN 200 |
+| `network_cidr` | `20` | CIDR for all VLANs |
+| `ntp_servers` | Google NTP | List of NTP servers |
+| `redis_port` | `6379` | Primary Redis port |
+| `redis_cluster_bus_port` | `16379` | Primary cluster bus port |
+| `redis_port_2` | `6380` | Secondary Redis port |
+| `redis_cluster_bus_port_2` | `16380` | Secondary cluster bus port |
+| `redis_maxmemory` | `0` | Max memory (0=unlimited) |
+| `redis_maxmemory_policy` | `allkeys-lru` | Eviction policy |
+
+**Per-node variables** (set in inventory):
+| Variable | Description |
+|----------|-------------|
+| `ansible_host` | SSH reachable IP |
+| `node_index` | 1-4 (determines IP suffix) |
+| `op_ip` | VLAN 100 IP |
+| `app_ip` | VLAN 200 IP |
+| `local_ip` | VLAN 300 IP |
 
 ## Verification Commands
 
@@ -138,16 +227,44 @@ redis-cli -h 10.30.0.11 -p 6379 cluster nodes
 
 # Check keyspace
 redis-cli -h 10.30.0.11 -p 6379 info keyspace
+
+# Test replication
+redis-cli -h 10.30.0.11 -p 6379 set testkey "hello"
+redis-cli -h 10.30.0.12 -p 6379 get testkey
+
+# Check cluster bus connectivity
+for ip in 10.30.0.11 10.30.0.12 10.30.0.13 10.30.0.14; do
+  timeout 2 bash -c "cat < /dev/null > /dev/tcp/$ip/16379" && echo "$ip:16379 OK" || echo "$ip:16379 FAIL"
+done
 ```
 
 ## Troubleshooting
 
 | Issue | Solution |
 |-------|----------|
-| VLAN not created | Verify physical interface name with `ip link` |
-| Redis won't start | Check `/var/log/redis/redis.log` |
-| Cluster creation fails | Ensure all 4 nodes have Redis running on port 6379 & 16379 |
-| Time sync fails | Check firewall allows NTP (UDP 123) |
+| VLAN not created | Verify physical interface name with `ip link`; check switch VLAN config |
+| Redis won't start | Check `/var/log/redis/redis.log` and `journalctl -u redis -n 50` |
+| Cluster creation fails | Ensure all 4 nodes have Redis running on 6379, 6380, 16379, 16380 |
+| Time sync fails | Check firewall allows NTP (UDP 123); verify chrony sources with `chronyc sources -v` |
+| THP not disabled | Run `cat /sys/kernel/mm/transparent_hugepage/enabled` - should show `[never]` |
+| Firewall blocks cluster bus | Verify `firewall-cmd --list-ports` includes 16379/tcp 16380/tcp |
+| "Already cluster node" error | Nodes already clustered; use `redis-cli cluster reset` on all nodes first |
+| Replica on same node | Ensure 2 instances per node; cluster-replicas=1 distributes across nodes |
+
+## Security Considerations
+
+**Current defaults (development):**
+- `protected-mode no` - allows connections from any interface
+- No password authentication
+- No TLS encryption
+- Firewall opens ports on `public` zone
+
+**Production hardening (recommended):**
+1. **Enable authentication**: Set `redis_requirepass` and `redis_masterauth` (use Ansible Vault)
+2. **Enable TLS**: Generate certs, configure `tls-port`, `tls-cert-file`, `tls-key-file`
+3. **Restrict firewall**: Create dedicated zone, limit to VLAN 300 CIDR only
+4. **Enable protected-mode**: Set `protected-mode yes` (requires bind to specific IPs)
+5. **Use ACL users**: Redis 6+ supports fine-grained ACL instead of simple password
 
 ## Equivalent to Original Script
 
@@ -157,9 +274,40 @@ redis-cli -h 10.30.0.11 -p 6379 info keyspace
 | System prerequisites | `tasks/system_prereqs.yml` |
 | Kernel tuning | `tasks/kernel_tuning.yml` |
 | Network/VLAN | `tasks/network_vlan.yml` |
-| Redis config | `tasks/redis_config.yml` + templates |
+| Redis config (instance 1) | `tasks/redis_config.yml` + templates |
+| Redis config (instance 2) | `tasks/redis_multi_port.yml` |
 | Verification | `tasks/verification.yml` |
 | Cluster creation | `create-cluster.yml` |
+
+## Design Decisions & Reasoning
+
+### Why NMCLI over `ip` commands?
+- **Persistence**: NMCLI creates permanent connection profiles surviving reboots
+- **Idempotency**: Declarative state management
+- **Integration**: Works with NetworkManager (standard on RHEL 9)
+
+### Why 2 Redis instances per node?
+- **HA topology**: 4 nodes × 2 = 8 nodes → `--cluster-replicas 1` = 4 masters + 4 replicas
+- **Rack awareness**: Each master's replica lands on different physical node
+- **Resource utilization**: Better CPU/core utilization on multi-core systems
+
+### Why VLAN 300 has NO GATEWAY?
+- **Isolation**: Cluster bus traffic never leaves the segment
+- **Security**: No route to external networks reduces attack surface
+- **Performance**: Dedicated L2 segment for replication traffic
+
+### Why `cluster-announce-ip` uses local_ip (VLAN 300)?
+- **Cluster bus communication**: Nodes discover each other via cluster bus port
+- **Consistency**: All cluster traffic stays on isolated VLAN 300
+- **NAT avoidance**: Direct L2 connectivity prevents NAT issues
+
+### Why `vm.overcommit_memory = 1`?
+- **Redis fork()**: Redis uses fork() for RDB/AOF; overcommit allows fork without 2x RAM
+- **Standard Redis recommendation**: Required for production Redis deployments
+
+### Why `transparent_hugepage = never`?
+- **Latency spikes**: THP causes latency spikes during Redis fork() and background saves
+- **Redis documentation**: Explicitly recommends disabling THP
 
 ## License
 

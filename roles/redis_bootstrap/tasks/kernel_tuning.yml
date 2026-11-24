@@ -23,15 +23,27 @@
   register: sysctl_output
   changed_when: "'Applying' in sysctl_output.stdout"
 
-- name: Disable THP at runtime (enabled)
-  ansible.builtin.shell: echo never > /sys/kernel/mm/transparent_hugepage/enabled
+- name: Check current THP enabled state
+  ansible.builtin.command: cat /sys/kernel/mm/transparent_hugepage/enabled
+  register: thp_enabled_current
   changed_when: false
   failed_when: false
 
-- name: Disable THP at runtime (defrag)
-  ansible.builtin.shell: echo never > /sys/kernel/mm/transparent_hugepage/defrag
+- name: Check current THP defrag state
+  ansible.builtin.command: cat /sys/kernel/mm/transparent_hugepage/defrag
+  register: thp_defrag_current
   changed_when: false
   failed_when: false
+
+- name: Disable THP at runtime (enabled) - idempotent
+  ansible.builtin.shell: echo never > /sys/kernel/mm/transparent_hugepage/enabled
+  when: "'[never]' not in thp_enabled_current.stdout"
+  changed_when: true
+
+- name: Disable THP at runtime (defrag) - idempotent
+  ansible.builtin.shell: echo never > /sys/kernel/mm/transparent_hugepage/defrag
+  when: "'[never]' not in thp_defrag_current.stdout"
+  changed_when: true
 
 - name: Disable THP via kernel commandline (persistent)
   ansible.builtin.lineinfile:

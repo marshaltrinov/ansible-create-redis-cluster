@@ -105,6 +105,13 @@
   ansible.builtin.debug:
     msg: "{{ hosts_check.stdout_lines }}"
 
+- name: Check current firewalld state for Redis ports
+  ansible.builtin.command: firewall-cmd --list-ports
+  register: fw_current_ports
+  changed_when: false
+  failed_when: false
+  when: ansible_facts['os_family'] == "RedHat"
+
 - name: Open firewall ports for Redis (6379, 6380) and cluster bus (16379, 16380) on Local VLAN
   ansible.builtin.firewalld:
     zone: public

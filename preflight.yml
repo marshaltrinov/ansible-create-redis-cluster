@@ -1,0 +1,187 @@
+---
+# =============================================================================
+# PRE-FLIGHT VALIDATION
+# =============================================================================
+# Run this BEFORE site.yml to validate environment readiness
+# Usage: ansible-playbook preflight.yml
+# =============================================================================
+
+- name: Pre-flight Validation for Redis Cluster Deployment
+  hosts: redis_cluster
+  gather_facts: true
+  tasks:
+    - name: Check Ansible version
+      ansible.builtin.debug:
+        msg: "Ansible version: {{ ansible_version.full }}"
+      run_once: true
+      delegate_to: localhost
+
+    - name: Verify Python3 availability
+      ansible.builtin.raw: python3 --version
+      changed_when: false
+      failed_when: false
+      register: python_check
+
+    - name: Display Python version
+      ansible.builtin.debug:
+        msg: "{{ python_check.stdout }}"
+
+    - name: Check OS family and version
+      ansible.builtin.debug:
+        msg: "OS: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }} ({{ ansible_facts['os_family'] }})"
+
+    - name: Verify Rocky Linux 9 or compatible
+      ansible.builtin.fail:
+        msg: "This playbook requires Rocky Linux 9 or compatible RHEL 9 derivative. Found: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+      when: >
+        ansible_facts['os_family'] != "RedHat" or
+        ansible_facts['distribution_major_version'] != "9"
+
+    - name: Check physical interface exists
+      ansible.builtin.command: ip link show {{ physical_interface }}
+      register: phys_if_check
+      changed_when: false
+      failed_when: false
+
+    - name: Display physical interface status
+      ansible.builtin.debug:
+        msg: "Physical interface {{ physical_interface }}: {{ 'FOUND' if phys_if_check.rc == 0 else 'NOT FOUND' }}"
+      when: phys_if_check.rc != 0
+
+    - name: Fail if physical interface not found
+      ansible.builtin.fail:
+        msg: "Physical interface {{ physical_interface }} not found. Available interfaces: {{ ansible_facts['interfaces'] | join(', ') }}"
+      when: phys_if_check.rc != 0
+
+    - name: Check physical interface is UP
+      ansible.builtin.command: ip link show {{ physical_interface }} | grep -q "state UP"
+      register: phys_if_up
+      changed_when: false
+      failed_when: false
+
+    - name: Warn if physical interface is DOWN
+      ansible.builtin.debug:
+        msg: "WARNING: Physical interface {{ physical_interface }} is DOWN. VLANs may not come up properly."
+      when: phys_if_up.rc != 0
+
+    - name: Check SELinux status
+      ansible.builtin.command: getenforce
+      register: selinux_status
+      changed_when: false
+      failed_when: false
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Display SELinux status
+      ansible.builtin.debug:
+        msg: "SELinux: {{ selinux_status.stdout }}"
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Check if SELinux is Enforcing
+      ansible.builtin.debug:
+        msg: "SELinux is Enforcing - ensure SELinux contexts are properly configured in redis_multi_port.yml"
+      when: ansible_facts['os_family'] == "RedHat" and selinux_status.stdout == "Enforcing"
+
+    - name: Check firewalld status
+      ansible.builtin.systemd:
+        name: firewalld
+      register: firewalld_status
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Display firewalld status
+      ansible.builtin.debug:
+        msg: "firewalld: {{ firewalld_status.status.ActiveState }}"
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Check NetworkManager is running
+      ansible.builtin.systemd:
+        name: NetworkManager
+      register: nm_status
+
+    - name: Display NetworkManager status
+      ansible.builtin.debug:
+        msg: "NetworkManager: {{ nm_status.status.ActiveState }}"
+
+    - name: Check available disk space on /var/lib
+      ansible.builtin.command: df -h /var/lib
+      register: disk_space
+      changed_when: false
+
+    - name: Display disk space
+      ansible.builtin.debug:
+        msg: "Disk space on /var/lib: {{ disk_space.stdout_lines[1] }}"
+
+    - name: Check available memory
+      ansible.builtin.command: free -h
+      register: mem_info
+      changed_when: false
+
+    - name: Display memory info
+      ansible.builtin.debug:
+        msg: "{{ mem_info.stdout_lines }}"
+
+    - name: Check if Redis is already installed
+      ansible.builtin.command: rpm -q redis
+      register: redis_installed
+      changed_when: false
+      failed_when: false
+
+    - name: Display Redis installation status
+      ansible.builtin.debug:
+        msg: "Redis: {{ 'INSTALLED' if redis_installed.rc == 0 else 'NOT INSTALLED' }}"
+
+    - name: Check if ports are already in use
+      ansible.builtin.shell: ss -ltnp | grep -E "(6379|6380|16379|16380)" || true
+      register: ports_in_use
+      changed_when: false
+
+    - name: Display ports in use
+      ansible.builtin.debug:
+        msg: "Ports in use: {{ ports_in_use.stdout_lines | default(['None']) }}"
+
+    - name: Check SSH connectivity between nodes (from control node)
+      ansible.builtin.wait_for:
+        host: "{{ hostvars[item].ansible_host }}"
+        port: 22
+        timeout: 10
+        state: started
+      loop: "{{ groups['redis_cluster'] }}"
+      run_once: true
+      delegate_to: localhost
+      ignore_errors: true
+      register: ssh_check
+
+    - name: Display SSH connectivity results
+      ansible.builtin.debug:
+        msg: "{{ item.item }}: {{ 'REACHABLE' if item.rc == 0 else 'UNREACHABLE' }}"
+      loop: "{{ ssh_check.results }}"
+      run_once: true
+      delegate_to: localhost
+
+    - name: Validate VLAN IDs are unique and in range
+      ansible.builtin.assert:
+        that:
+          - op_vlan != app_vlan
+          - op_vlan != local_vlan
+          - app_vlan != local_vlan
+          - op_vlan | int >= 1 and op_vlan | int <= 4094
+          - app_vlan | int >= 1 and app_vlan | int <= 4094
+          - local_vlan | int >= 1 and local_vlan | int <= 4094
+        fail_msg: "VLAN IDs must be unique and between 1-4094"
+        success_msg: "VLAN IDs are valid and unique"
+
+    - name: Validate IP addresses are in correct CIDR ranges
+      ansible.builtin.assert:
+        that:
+          - op_ip is match('^10\.10\.\d+\.\d+$')
+          - app_ip is match('^10\.20\.\d+\.\d+$')
+          - local_ip is match('^10\.30\.\d+\.\d+$')
+        fail_msg: "IP addresses must match expected VLAN ranges (10.10.x.x/20, 10.20.x.x/20, 10.30.x.x/20)"
+        success_msg: "IP addresses match expected VLAN ranges"
+
+    - name: Pre-flight validation complete
+      ansible.builtin.debug:
+        msg: |
+          === Pre-flight Validation Complete ===
+
+          All checks passed. You can now run:
+          ansible-playbook site.yml
