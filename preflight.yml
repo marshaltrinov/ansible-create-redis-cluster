@@ -154,7 +154,7 @@
 
     - name: Display SSH connectivity results
       ansible.builtin.debug:
-        msg: "{{ item.item }}: {{ 'REACHABLE' if item.rc == 0 else 'UNREACHABLE' }}"
+        msg: "{{ item.item }}: {{ 'REACHABLE' if not item.failed else 'UNREACHABLE' }}"
       loop: "{{ ssh_check.results }}"
       run_once: true
       delegate_to: localhost
