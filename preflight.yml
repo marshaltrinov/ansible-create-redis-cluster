@@ -30,12 +30,14 @@
       ansible.builtin.debug:
         msg: "OS: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }} ({{ ansible_facts['os_family'] }})"
 
-    - name: Verify Rocky Linux 9 or compatible
+    - name: Verify RHEL-compatible OS (Rocky 9, AlmaLinux 9, CentOS Stream 9/10, RHEL 9)
       ansible.builtin.fail:
-        msg: "This playbook requires Rocky Linux 9 or compatible RHEL 9 derivative. Found: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+        msg: "This playbook requires RHEL 9 compatible OS. Found: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }} ({{ ansible_facts['os_family'] }})"
       when: >
         ansible_facts['os_family'] != "RedHat" or
-        ansible_facts['distribution_major_version'] != "9"
+        (ansible_facts['distribution_major_version'] != "9" and
+         ansible_facts['distribution_major_version'] != "10" and
+         ansible_facts['distribution'] != "CentOS")
 
     - name: Check physical interface exists
       ansible.builtin.command: ip link show {{ physical_interface }}
