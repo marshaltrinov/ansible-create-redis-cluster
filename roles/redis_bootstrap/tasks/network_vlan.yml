@@ -105,15 +105,17 @@
   ansible.builtin.debug:
     msg: "{{ hosts_check.stdout_lines }}"
 
-- name: Open firewall ports for Redis (6379) and cluster bus (16379) on Local VLAN
+- name: Open firewall ports for Redis (6379, 6380) and cluster bus (16379, 16380) on Local VLAN
   ansible.builtin.firewalld:
-    zone: public
-    port: "{{ item }}"
-    permanent: true
-    state: enabled
-    immediate: true
+  zone: public
+  port: "{{ item }}"
+  permanent: true
+  state: enabled
+  immediate: true
   loop:
     - "6379/tcp"
+    - "6380/tcp"
     - "16379/tcp"
+    - "16380/tcp"
   when: ansible_os_family == "RedHat"
   notify: Reload firewalld
