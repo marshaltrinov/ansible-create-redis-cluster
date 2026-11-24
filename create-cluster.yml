@@ -2,7 +2,7 @@
 # =============================================================================
 # CREATE REDIS CLUSTER
 # =============================================================================
-# Run this AFTER all nodes are bootstrapped with site.yml
+# Run this AFTER all nodes are bootstrapped with bootstrap-nodes.yml
 # Usage: ansible-playbook create-cluster.yml
 # =============================================================================
 
@@ -10,41 +10,41 @@
   hosts: redis_cluster[0]
   gather_facts: false
   tasks:
-    - name: Wait for all nodes cluster bus to be ready (from node itself)
+    - name: Wait for all master and replica client & cluster bus ports to be ready
       ansible.builtin.wait_for:
-        host: "{{ hostvars[item].local_ip }}"
-        port: "{{ item_port }}"
-        timeout: 60
+        host: "{{ item.0 }}"
+        port: "{{ item.1 }}"
+        timeout: 30
         state: started
-      loop:
-        - "{{ redis_cluster_bus_port }}"
-        - "{{ redis_cluster_bus_port_2 }}"
-      loop_control:
-        loop_var: item_port
+      loop: "{{ (groups['redis_cluster'] | map('extract', hostvars, 'local_ip') | list) | product([6379, 6380, 16379, 16380]) | list }}"
       run_once: true
 
-    - name: Build cluster create command (2 instances per node = 8 nodes total)
-      ansible.builtin.set_fact:
-        cluster_nodes_list: "{{ groups['redis_cluster'] | map('extract', hostvars, 'local_ip') | map('regex_replace', '^(.*)$', '\\1:6379 \\1:6380') | join(' ') }}"
+    - name: Check if Redis cluster is already initialized
+      ansible.builtin.command: redis-cli -h {{ local_ip }} -p 6379 cluster info
+      register: pre_cluster_info
+      changed_when: false
+      failed_when: false
 
-    - name: Display cluster nodes
-      ansible.builtin.debug:
-        msg: "Creating cluster with nodes: {{ cluster_nodes_list }}"
-
-    - name: Create Redis cluster (4 masters, 4 replicas = 8 nodes with --cluster-replicas 1)
+    - name: Create Redis cluster (4 masters on 6379, 4 replicas on 6380)
       ansible.builtin.command: >
-        redis-cli --cluster create {{ cluster_nodes_list }}
+        redis-cli --cluster create
+        {% for host in groups['redis_cluster'] %}
+        {{ hostvars[host].local_ip }}:6379
+        {% endfor %}
+        {% for host in groups['redis_cluster'] %}
+        {{ hostvars[host].local_ip }}:6380
+        {% endfor %}
         --cluster-replicas 1
         --cluster-yes
       register: cluster_create
-      changed_when: "'Waiting for the cluster to join' in cluster_create.stdout or 'Performing hash slots allocation' in cluster_create.stdout or 'All 16384 slots covered' in cluster_create.stdout"
-      failed_when: cluster_create.rc != 0 and 'Already cluster node' not in cluster_create.stdout
+      when: "'cluster_state:ok' not in pre_cluster_info.stdout"
+      changed_when: "'Performing hash slots allocation' in cluster_create.stdout"
+      failed_when: >
+        cluster_create.rc != 0 and
+        'not empty' not in (cluster_create.stdout + cluster_create.stderr) and
+        'Already cluster node' not in (cluster_create.stdout + cluster_create.stderr)
 
-    - name: Display cluster creation output
-      ansible.builtin.debug:
-        msg: "{{ cluster_create.stdout_lines }}"
-
-    - name: Verify cluster state
+    - name: Verify cluster info
       ansible.builtin.command: redis-cli -h {{ local_ip }} -p {{ redis_port }} cluster info
       register: cluster_info
       changed_when: false
@@ -53,11 +53,11 @@
       ansible.builtin.debug:
         msg: "{{ cluster_info.stdout_lines }}"
 
-    - name: Show cluster nodes
+    - name: Verify cluster nodes and replica placement
       ansible.builtin.command: redis-cli -h {{ local_ip }} -p {{ redis_port }} cluster nodes
-      register: cluster_nodes_output
+      register: cluster_nodes
       changed_when: false
 
     - name: Display cluster nodes
       ansible.builtin.debug:
-        msg: "{{ cluster_nodes_output.stdout_lines }}"
+        msg: "{{ cluster_nodes.stdout_lines }}"

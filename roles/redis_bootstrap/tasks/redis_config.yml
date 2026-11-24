@@ -56,19 +56,22 @@
   ansible.builtin.systemd:
     daemon_reload: true
 
+- name: Flush handlers to apply Redis config and systemd changes
+  ansible.builtin.meta: flush_handlers
+
 - name: Verify bind IPs exist on interfaces (pre-start check)
   ansible.builtin.command: ip addr show
   register: ip_addrs
   changed_when: false
 
 - name: Check if app_ip is configured on interface
-  ansible.builtin.command: ip addr show | grep -q "{{ app_ip }}"
+  ansible.builtin.shell: ip addr show | grep -q "{{ app_ip }}/{{ network_cidr }}"
   register: app_ip_check
   changed_when: false
   failed_when: false
 
 - name: Check if local_ip is configured on interface
-  ansible.builtin.command: ip addr show | grep -q "{{ local_ip }}"
+  ansible.builtin.shell: ip addr show | grep -q "{{ local_ip }}/{{ network_cidr }}"
   register: local_ip_check
   changed_when: false
   failed_when: false
@@ -82,33 +85,41 @@
     msg: "{{ ip_addrs.stdout_lines }}"
   when: app_ip_check.rc != 0 or local_ip_check.rc != 0
 
+- name: Fail if required IPs not configured
+  ansible.builtin.fail:
+    msg: "Required IP addresses not configured on interfaces. app_ip={{ app_ip }}: {{ app_ip_check.rc == 0 }}, local_ip={{ local_ip }}: {{ local_ip_check.rc == 0 }}"
+  when: app_ip_check.rc != 0 or local_ip_check.rc != 0
+
 - name: Enable and start Redis
   ansible.builtin.systemd:
     name: redis
     enabled: true
     state: started
   register: redis_start
-  ignore_errors: true
 
-- name: Capture Redis status (always)
+- name: Capture Redis status (on failure)
   ansible.builtin.command: systemctl status redis --no-pager
   register: redis_status
   changed_when: false
   failed_when: false
+  when: redis_start.failed
 
-- name: Capture Redis logs (always)
+- name: Capture Redis logs (on failure)
   ansible.builtin.command: journalctl -u redis --no-pager -n 50
   register: redis_logs
   changed_when: false
   failed_when: false
+  when: redis_start.failed
 
-- name: Display Redis status
+- name: Display Redis status on failure
   ansible.builtin.debug:
     msg: "{{ redis_status.stdout_lines }}"
+  when: redis_start.failed
 
-- name: Display Redis logs
+- name: Display Redis logs on failure
   ansible.builtin.debug:
     msg: "{{ redis_logs.stdout_lines }}"
+  when: redis_start.failed
 
 - name: Fail if Redis didn't start
   ansible.builtin.fail:

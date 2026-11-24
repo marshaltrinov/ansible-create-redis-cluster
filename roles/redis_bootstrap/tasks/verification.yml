@@ -30,19 +30,23 @@
   ansible.builtin.debug:
     msg: "{{ redis_ports.stdout_lines }}"
 
+- name: Set cluster nodes list from inventory (local IPs)
+  ansible.builtin.set_fact:
+    cluster_nodes_list: "{{ groups['redis_cluster'] | map('extract', hostvars, 'local_ip') | list }}"
+
 - name: Test cluster bus connectivity on Local segment
   ansible.builtin.wait_for:
     host: "{{ item }}"
     port: "{{ redis_cluster_bus_port }}"
     timeout: 10
     state: started
-  loop: "{{ cluster_nodes }}"
+  loop: "{{ cluster_nodes_list }}"
   ignore_errors: true
   register: cluster_bus_check
 
 - name: Display cluster bus connectivity results
   ansible.builtin.debug:
-    msg: "{{ item.item }}:16379 {{ 'OK' if item.failed == false else 'NOT REACHABLE (other nodes may not be ready yet)' }}"
+    msg: "{{ item.item }}:16379 {{ 'OK' if not item.failed else 'NOT REACHABLE (other nodes may not be ready yet)' }}"
   loop: "{{ cluster_bus_check.results }}"
 
 - name: Bootstrap complete message

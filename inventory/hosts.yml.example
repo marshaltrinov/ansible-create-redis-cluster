@@ -1,0 +1,89 @@
+# =============================================================================
+# REDIS CLUSTER INVENTORY — Example with Ansible Vault
+# =============================================================================
+# Copy this to inventory/hosts.yml and customize for your environment.
+# For production, encrypt sensitive variables with: ansible-vault encrypt_string
+# =============================================================================
+
+all:
+  children:
+    redis_cluster:
+      hosts:
+        # Node 1
+        redis-node-01:
+          ansible_host: 192.168.1.11    # Control-plane IP (SSH access)
+          node_index: 1
+          op_ip: 10.10.0.11             # VLAN 100 - Operational
+          app_ip: 10.20.0.11            # VLAN 200 - Application
+          local_ip: 10.30.0.11          # VLAN 300 - Cluster Bus (NO GATEWAY)
+
+        # Node 2
+        redis-node-02:
+          ansible_host: 192.168.1.12
+          node_index: 2
+          op_ip: 10.10.0.12
+          app_ip: 10.20.0.12
+          local_ip: 10.30.0.12
+
+        # Node 3
+        redis-node-03:
+          ansible_host: 192.168.1.13
+          node_index: 3
+          op_ip: 10.10.0.13
+          app_ip: 10.20.0.13
+          local_ip: 10.30.0.13
+
+        # Node 4
+        redis-node-04:
+          ansible_host: 192.168.1.14
+          node_index: 4
+          op_ip: 10.10.0.14
+          app_ip: 10.20.0.14
+          local_ip: 10.30.0.14
+
+      vars:
+        # SSH connection settings
+        # For production, encrypt these with ansible-vault:
+        # ansible_user: "{{ vault_redis_ssh_user }}"
+        # ansible_become_pass: "{{ vault_redis_sudo_pass }}"
+        ansible_user: "your-ssh-user"
+        ansible_become: true
+        ansible_become_method: sudo
+        ansible_become_user: root
+
+        # Optional: Redis authentication (encrypt with vault!)
+        # redis_requirepass: "{{ vault_redis_password }}"
+        # redis_masterauth: "{{ vault_redis_masterauth }}"
+
+# -----------------------------------------------------------------------------
+# VAULT ENCRYPTION EXAMPLES
+# -----------------------------------------------------------------------------
+# Encrypt a string for use in inventory:
+#   ansible-vault encrypt_string 'mypassword' --name 'vault_redis_password'
+#
+# Result (add to vars section above):
+#   vault_redis_password: !vault |
+#     $ANSIBLE_VAULT;1.1;AES256
+#     643266336139633864353132...
+#
+# Decrypt at runtime:
+#   ansible-playbook -i inventory/hosts.yml bootstrap-nodes.yml --ask-vault-pass
+#
+# Or use vault password file:
+#   ansible-playbook -i inventory/hosts.yml bootstrap-nodes.yml --vault-password-file ~/.vault_pass
+# -----------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
+# ALTERNATIVE: GROUP VARS WITH VAULT (group_vars/redis_cluster/vault.yml)
+# -----------------------------------------------------------------------------
+# Create group_vars/redis_cluster/vault.yml with encrypted content:
+#   vault_redis_ssh_user: !vault ...
+#   vault_redis_sudo_pass: !vault ...
+#   vault_redis_password: !vault ...
+#   vault_redis_masterauth: !vault ...
+#
+# Then reference in inventory:
+#   vars:
+#     ansible_user: "{{ vault_redis_ssh_user }}"
+#     ansible_become_pass: "{{ vault_redis_sudo_pass }}"
+# -----------------------------------------------------------------------------
